@@ -133,9 +133,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Separate admin role (infra/cicd.tf: github_actions_apply). Its trust
+      # policy accepts only the OIDC subject `environment:production-infra`,
+      # which is what this job presents because it declares that environment —
+      # the read-only plan role (AWS_CI_ROLE_ARN) would reject it.
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - uses: hashicorp/setup-terraform@v3

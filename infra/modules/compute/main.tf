@@ -1,5 +1,3 @@
-data "aws_caller_identity" "current" {}
-
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 21.0"
@@ -26,26 +24,48 @@ module "eks" {
   # Optional
   endpoint_public_access = true
 
-  # Optional: Adds the current caller identity as an administrator via cluster access entry
-  enable_cluster_creator_admin_permissions = true
+  # Cluster admins are listed explicitly (var.cluster_admin_principals) rather
+  # than "whoever created the cluster": the module's creator entry and default
+  # KMS key admins follow the current Terraform caller, so a CI apply would
+  # otherwise swap your admin access for the CI role's.
+  enable_cluster_creator_admin_permissions = false
+  kms_key_administrators                   = values(var.cluster_admin_principals)
 
-  # Grant the CI/CD role kubectl access, scoped to the "llm" namespace (it only
-  # needs to roll the inference Deployment, not administer the cluster). Keyed
-  # off var.ci_role_arn so an empty string leaves access_entries empty (no-op).
-  access_entries = var.ci_role_arn == "" ? {} : {
-    ci = {
-      principal_arn = var.ci_role_arn
+  access_entries = merge(
+    { for name, arn in var.cluster_admin_principals : "admin_${name}" => {
+      principal_arn = arn
       policy_associations = {
-        namespace_admin = {
-          policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy"
-          access_scope = {
-            type       = "namespace"
-            namespaces = ["llm"]
+        cluster_admin = {
+          policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
+          access_scope = { type = "cluster" }
+        }
+      }
+    } },
+    # CI plan/deploy role: admin only inside the "llm" namespace (it just rolls
+    # the inference Deployment), plus cluster-wide read so `terraform plan` can
+    # refresh the Helm releases (stored as Secrets in kube-system etc.) and the
+    # llm Namespace. No `ci_role_arn == "" ? {} : ...` toggle: the ARN is
+    # unknown until the role is created, which would make the whole map (and
+    # the module's for_each keys) unknown at plan time on a fresh build.
+    {
+      ci = {
+        principal_arn = var.ci_role_arn
+        policy_associations = {
+          namespace_admin = {
+            policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy"
+            access_scope = {
+              type       = "namespace"
+              namespaces = ["llm"]
+            }
+          }
+          cluster_view = {
+            policy_arn   = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminViewPolicy"
+            access_scope = { type = "cluster" }
           }
         }
       }
-    }
-  }
+    },
+  )
 
   vpc_id                   = var.vpc_id
   subnet_ids               = var.subnet_ids
@@ -205,8 +225,9 @@ resource "helm_release" "nvidia_device_plugin" {
 
 # Private ECR repository for application images. EKS nodes can pull from it
 # automatically (the managed node group IAM role has
-# AmazonEC2ContainerRegistryReadOnly). Push access is granted to the current
-# Terraform caller plus any CI role ARNs supplied via var.ecr_push_role_arns.
+# AmazonEC2ContainerRegistryReadOnly). Push access is granted to the cluster
+# admins (var.cluster_admin_principals) plus any CI role ARNs supplied via
+# var.ecr_push_role_arns.
 module "ecr" {
   source  = "terraform-aws-modules/ecr/aws"
   version = "~> 3.0"
@@ -219,7 +240,7 @@ module "ecr" {
   repository_image_scan_on_push   = var.image_scan_on_push
 
   repository_read_write_access_arns = concat(
-    [data.aws_caller_identity.current.arn],
+    values(var.cluster_admin_principals),
     var.ecr_push_role_arns,
   )
 

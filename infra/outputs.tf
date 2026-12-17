@@ -27,3 +27,8 @@ output "github_actions_role_arn" {
   description = "ARN of the IAM role GitHub Actions assumes via OIDC (set as the AWS_CI_ROLE_ARN repo variable)"
   value       = aws_iam_role.github_actions.arn
 }
+
+output "github_actions_apply_role_arn" {
+  description = "ARN of the IAM role the gated apply job assumes (set as the AWS_APPLY_ROLE_ARN repo variable)"
+  value       = aws_iam_role.github_actions_apply.arn
+}

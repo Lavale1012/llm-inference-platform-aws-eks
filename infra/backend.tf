@@ -1,18 +1,15 @@
 # Remote state backend for the main infra config.
 #
-# PREREQUISITE: run the ./bootstrap config first to create the state bucket.
-# Then uncomment this block and run:  terraform init -migrate-state
-# (Terraform will move the existing local state into S3.)
-#
-# Uses S3 native locking (use_lockfile) — supported by AWS provider >= 5, so no
-# DynamoDB table is required.
+# The bucket is created by the separate ./bootstrap config (its own local state,
+# gitignored). Uses S3 native locking (use_lockfile) — supported by AWS
+# provider >= 5, so no DynamoDB table is required.
 
-# terraform {
-#   backend "s3" {
-#     bucket       = "aws-llm-tfstate-us-east-1"
-#     key          = "infra/terraform.tfstate"
-#     region       = "us-east-1"
-#     encrypt      = true
-#     use_lockfile = true
-#   }
-# }
+terraform {
+  backend "s3" {
+    bucket       = "aws-llm-tfstate-us-east-1"
+    key          = "infra/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

@@ -1,6 +1,7 @@
 # Terraform
 .terraform/
-.terraform.lock.hcl
+# .terraform.lock.hcl IS committed: CI runs `terraform init -lockfile=readonly`,
+# which fails without it, and it pins provider versions/checksums.
 
 # State files (may contain secrets)
 *.tfstate
