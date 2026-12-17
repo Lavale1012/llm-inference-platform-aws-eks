@@ -102,10 +102,14 @@ variable "ecr_push_role_arns" {
   default     = []
 }
 
+variable "cluster_admin_principals" {
+  type        = map(string)
+  description = "Name => IAM principal ARN granted EKS cluster-admin, KMS key admin and ECR push. Replaces caller-derived grants so they don't change with whoever runs Terraform."
+}
+
 variable "ci_role_arn" {
   type        = string
-  description = "IAM role ARN granted kubectl access (EKS access entry, scoped to the llm namespace) for CI/CD deploys. Empty disables the access entry."
-  default     = ""
+  description = "IAM role ARN of the CI/CD plan/deploy role: admin in the llm namespace + cluster-wide read (EKS access entry)."
 }
 
 variable "image_tag_mutability" {

@@ -3,10 +3,14 @@ kind: Kustomization
 
 # All manifests for the LLM inference workload. Deploy with:
 #   kubectl apply -k k8s/
-# (kubectl applies these idempotently: it creates the namespace/Service/Ingress/
-# Deployment on a fresh cluster, or rolls the Deployment on an update.)
+# (kubectl applies these idempotently: it creates the Service/Ingress/Deployment
+# on a fresh cluster, or rolls the Deployment on an update.)
+#
+# The "llm" Namespace is NOT here: Terraform creates it (infra/main.tf,
+# kubernetes_namespace_v1.llm). The CI deploy role only has access *inside*
+# that namespace, so it can't create/patch the Namespace object itself, and
+# listing it here would make every CI deploy fail.
 resources:
-  - namespace.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml

@@ -117,8 +117,8 @@ jobs:
 
       # Deploy only if the cluster is up (it's torn down between sessions to save
       # GPU cost). `kubectl apply -k` is idempotent: it creates
-      # namespace/Service/Ingress/Deployment on a fresh cluster, or rolls the
-      # Deployment on an update.
+      # Service/Ingress/Deployment on a fresh cluster, or rolls the Deployment
+      # on an update. The "llm" namespace itself comes from Terraform.
       - name: deploy (if cluster is up)
         run: |
           status="$(aws eks describe-cluster --name "${{ env.CLUSTER_NAME }}" \

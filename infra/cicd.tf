@@ -125,3 +125,58 @@ resource "aws_iam_role_policy" "github_actions" {
   role   = aws_iam_role.github_actions.id
   policy = data.aws_iam_policy_document.github_actions.json
 }
+
+# `terraform plan` refreshes every resource in state (VPC, EKS, IAM, KMS, ECR,
+# SNS, CloudWatch, ...), so the plan role needs account-wide read. It can't
+# change anything; writes happen only via the apply role below.
+resource "aws_iam_role_policy_attachment" "github_actions_readonly" {
+  role       = aws_iam_role.github_actions.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+# ---------------------------------------------------------------------------
+# Apply role: used ONLY by the gated `apply` job in infra.yml.
+# ---------------------------------------------------------------------------
+# A job that declares `environment: production-infra` gets an OIDC subject of
+# `repo:<repo>:environment:production-infra` (NOT `ref:refs/heads/main`), so it
+# can't assume the plan role above — and it shouldn't: applying this stack
+# creates VPCs, EKS, IAM roles and KMS keys, which needs admin. Trusting only the
+# environment subject means admin is reachable solely through a job that passed
+# the environment's required-reviewer gate.
+#
+# Chicken-and-egg: this role is created by this config, so the FIRST apply must
+# run locally with your own credentials.
+data "aws_iam_policy_document" "github_actions_apply_trust" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.github_repository}:environment:${var.github_apply_environment}"]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_actions_apply" {
+  name               = "${var.project_name}-github-actions-apply"
+  description        = "Assumed by the gated GitHub Actions terraform apply job (OIDC, environment-scoped)"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_apply_trust.json
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_apply_admin" {
+  role       = aws_iam_role.github_actions_apply.name
+  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
